@@ -21,6 +21,15 @@ import { test, expect } from './fixtures';
 test.use({ mcpArgs: ['--caps=devtools'] });
 
 test('should omit video files whose recording failed to start', async ({ client }, testInfo) => {
+  // Recording requires an existing page. Create the first page explicitly so
+  // the first recording is a successful control and the second page receives
+  // the derived video-1.webm filename.
+  const firstTab = await client.callTool({
+    name: 'browser_tabs',
+    arguments: { action: 'new' },
+  });
+  expect(firstTab.isError).toBeFalsy();
+
   const start = await client.callTool({
     name: 'browser_start_video',
     arguments: { filename: 'video.webm' },
