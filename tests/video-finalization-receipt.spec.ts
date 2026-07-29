@@ -20,10 +20,10 @@ import { test, expect } from './fixtures';
 
 test.use({ mcpArgs: ['--caps=devtools'] });
 
-test('should omit video files whose recording failed to start', async ({ client }, testInfo) => {
+test('should report completed recordings when another recording fails to finalize', async ({ client }, testInfo) => {
   // Recording requires an existing page. Create the first page explicitly so
-  // the first recording is a successful control and the second page receives
-  // the derived video-1.webm filename.
+  // video.webm is a successful control and the second page receives the
+  // derived video-1.webm filename.
   const firstTab = await client.callTool({
     name: 'browser_tabs',
     arguments: { action: 'new' },
@@ -36,15 +36,15 @@ test('should omit video files whose recording failed to start', async ({ client 
   });
   expect(start.isError).toBeFalsy();
 
-  // The next page derives video-1.webm. A directory at that path makes the
-  // screencast start fail while preserving a deterministic local scenario.
+  // The second screencast records to an internal temporary file. A directory
+  // at its requested output path makes only its final copy fail at stop time.
   await fs.promises.mkdir(testInfo.outputPath('video-1.webm'));
 
-  const newTab = await client.callTool({
+  const secondTab = await client.callTool({
     name: 'browser_tabs',
     arguments: { action: 'new' },
   });
-  expect(newTab.isError).toBeFalsy();
+  expect(secondTab.isError).toBeFalsy();
 
   const stop = await client.callTool({
     name: 'browser_stop_video',
@@ -52,6 +52,13 @@ test('should omit video files whose recording failed to start', async ({ client 
   });
   const text = stop.content[0].type === 'text' ? stop.content[0].text : '';
 
+  // Prove that finalization is partial rather than wholly unsuccessful: the
+  // first recording reached its requested destination with non-empty bytes.
+  const completed = await fs.promises.stat(testInfo.outputPath('video.webm'));
+  expect(completed.isFile()).toBe(true);
+  expect(completed.size).toBeGreaterThan(0);
+
+  // Even when another output fails, the stop receipt should preserve the
+  // completed recording instead of returning only the later copy error.
   expect(text).toContain('video.webm');
-  expect(text).not.toContain('video-1.webm');
 });
